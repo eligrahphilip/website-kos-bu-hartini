@@ -1,0 +1,887 @@
+/* ================================================== */
+/* CSS Utama untuk Keseragaman UI/UX di Semua Halaman */
+/* ================================================== */
+
+/* Variabel Warna */
+:root {
+    --primary-color: #3498db; /* Biru terang */
+    --secondary-color: #2c3e50; /* Biru tua/abu-abu */
+    --background-light: #f4f7f9;
+    --card-bg-light: #ffffff; /* Tambahan untuk latar belakang kartu */
+    --sidebar-width: 250px;
+    --red-alert: #e74c3c;
+    --green-success: #2ecc71;
+    --gray-light: #ecf0f1;
+}
+
+/* Gaya Dasar Body */
+body {
+    font-family: 'Inter', 'Poppins', sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: var(--background-light);
+    color: #333;
+    display: flex;
+    min-height: 100vh;
+}
+
+/* Gaya khusus untuk halaman login dan register */
+body.auth-page {
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+
+/* Container utama untuk halaman yang memiliki sidebar */
+.main-app-container {
+    display: flex;
+    width: 100%;
+}
+
+/* Gaya Sidebar Navigasi */
+.sidebar {
+    width: var(--sidebar-width);
+    background-color: var(--secondary-color);
+    color: white;
+    padding: 20px 0;
+    box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+    position: fixed;
+    height: 100%;
+    transition: transform 0.3s ease;
+    z-index: 1000;
+}
+
+.sidebar h2 {
+    text-align: center;
+    margin-bottom: 30px;
+    font-size: 1.8em;
+    font-weight: 600;
+    color: #ecf0f1;
+}
+
+.sidebar ul {
+    list-style-type: none;
+    padding: 0;
+}
+
+.sidebar li a {
+    display: block;
+    padding: 15px 20px;
+    color: #ecf0f1;
+    text-decoration: none;
+    transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.sidebar li a:hover {
+    background-color: #34495e;
+    color: #fff;
+}
+
+.sidebar .active a {
+    background-color: var(--primary-color);
+    font-weight: bold;
+    box-shadow: inset 5px 0 0 white;
+}
+
+/* Gaya Konten Utama */
+.main-content {
+    flex-grow: 1;
+    margin-left: var(--sidebar-width);
+    padding: 20px;
+    transition: margin-left 0.3s ease;
+}
+
+.header-bar {
+    background-color: white;
+    padding: 15px 30px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    margin-bottom: 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.header-bar h1 {
+    margin: 0;
+    color: var(--secondary-color);
+    font-size: 1.8em;
+}
+
+/* Gaya Dropdown Profil */
+.profile-dropdown {
+    position: relative;
+    cursor: pointer;
+}
+
+.user-info {
+    display: flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 25px;
+    transition: background-color 0.3s;
+}
+
+.user-info:hover {
+    background-color: var(--background-light);
+}
+
+.user-avatar {
+    width: 40px;
+    height: 40px;
+    background-color: var(--primary-color);
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    font-size: 1.1em;
+    margin-right: 10px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+}
+
+.dropdown-content {
+    display: none;
+    position: absolute;
+    right: 0;
+    background-color: white;
+    min-width: 160px;
+    box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.2);
+    border-radius: 8px;
+    z-index: 1;
+    margin-top: 10px;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+.dropdown-content a {
+    color: black;
+    padding: 12px 16px;
+    text-decoration: none;
+    display: block;
+    transition: background-color 0.3s;
+}
+
+.dropdown-content a:hover {
+    background-color: var(--background-light);
+}
+
+.dropdown-content.show {
+    display: block;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Gaya Kartu Ringkasan Dashboard */
+.summary-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    justify-content: space-between;
+}
+
+.card {
+    background-color: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+    width: calc(50% - 10px);
+    box-sizing: border-box;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.card-icon {
+    width: 60px;
+    height: 60px;
+    background-color: var(--primary-color);
+    border-radius: 50%;
+    color: white;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 2em;
+    margin-bottom: 15px;
+}
+
+.card h3 {
+    margin-top: 0;
+    color: var(--secondary-color);
+    font-size: 1.5em; 
+}
+
+.card p {
+    font-size: 1.1em;
+    color: #666;
+    margin: 5px 0 0;
+}
+
+.jumlah-tersedia {
+    font-size: 3em;
+    font-weight: bold;
+    color: var(--green-success);
+    margin: 0;
+}
+
+/* Gaya Tabel Pembayaran (untuk laporanKeuangan.html dan daftarUser.html) */
+.payment-table {
+    background-color: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+}
+
+.payment-table table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+}
+
+.payment-table th,
+.payment-table td {
+    text-align: left;
+    padding: 12px;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.payment-table thead tr {
+    background-color: var(--secondary-color);
+    color: white;
+}
+
+.payment-table tbody tr:hover {
+    background-color: #f1f7fa;
+}
+
+/* Gaya Formulir Profil (untuk profile.html) */
+.profile-form {
+    background-color: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+.profile-form h2 {
+    margin-top: 0;
+    color: var(--secondary-color);
+    border-bottom: 2px solid #eee;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+}
+
+.profile-form div {
+    margin-bottom: 20px;
+}
+
+.profile-form label {
+    display: block;
+    font-weight: 600;
+    color: #555;
+    margin-bottom: 8px;
+}
+
+.profile-form input[type="text"],
+.profile-form input[type="email"],
+.profile-form input[type="tel"] {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-sizing: border-box;
+    font-size: 1em;
+    transition: border-color 0.3s;
+}
+
+.profile-form input:focus {
+    border-color: var(--primary-color);
+    outline: none;
+    box-shadow: 0 0 8px rgba(52, 152, 219, 0.3);
+}
+
+.profile-form input[disabled] {
+    background-color: #e9ecef;
+    cursor: not-allowed;
+}
+
+button[type="submit"] {
+    width: 100%;
+    padding: 14px;
+    background-color: var(--green-success);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 1.1em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.3s, transform 0.2s;
+}
+
+button[type="submit"]:hover {
+    background-color: #27ae60;
+    transform: translateY(-2px);
+}
+
+/* Gaya untuk Halaman Login & Register */
+.login-card,
+.register-card {
+    background-color: #ffffff;
+    padding: 40px;
+    border-radius: 15px;
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
+    width: 100%;
+    max-width: 380px;
+    text-align: center;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.login-card:hover,
+.register-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.login-card h1,
+.register-card h1 {
+    color: #2c3e50;
+    margin-bottom: 10px;
+}
+
+.login-card .subtitle,
+.register-card .subtitle {
+    color: #7f8c8d;
+    margin-top: 0;
+    margin-bottom: 30px;
+}
+
+.login-card form,
+.register-card form {
+    text-align: left;
+}
+
+.login-card label,
+.register-card label {
+    display: block;
+    margin-bottom: 8px;
+    color: #555;
+    font-weight: 600;
+}
+
+.login-card input,
+.register-card input,
+.register-card select {
+    width: calc(100% - 20px);
+    padding: 10px;
+    margin-bottom: 20px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-sizing: border-box;
+    font-size: 1em;
+}
+
+.login-card button,
+.register-card button {
+    width: 100%;
+    padding: 12px;
+    background-color: var(--primary-color);
+    border: none;
+    color: white;
+    font-size: 1.1em;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.3s, transform 0.2s;
+}
+
+.login-card button:hover,
+.register-card button:hover {
+    background-color: #2980b9;
+    transform: translateY(-2px);
+}
+
+.login-link,
+.register-link {
+    display: block;
+    margin-top: 20px;
+    color: var(--primary-color);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.login-link:hover,
+.register-link:hover {
+    text-decoration: underline;
+}
+
+.separator {
+    border: 0;
+    height: 1px;
+    background-color: var(--gray-light);
+    margin: 30px 0;
+}
+
+.google-login {
+    display: inline-flex;
+    align-items: center;
+    padding: 10px 20px;
+    background-color: #f1f1f1;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    text-decoration: none;
+    color: #555;
+    font-weight: bold;
+    transition: background-color 0.3s, box-shadow 0.3s;
+}
+
+.google-login:hover {
+    background-color: #e0e0e0;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+.google-icon {
+    width: 20px;
+    height: 20px;
+    margin-right: 10px;
+}
+
+.google-icon svg {
+    width: 100%;
+    height: 100%;
+}
+
+.error-message {
+    background-color: var(--red-alert);
+    color: white;
+    padding: 10px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 0.9em;
+}
+
+/* Gaya untuk Halaman Tipe Kamar */
+.kamar-page-container {
+    padding: 20px;
+    flex-grow: 1;
+}
+
+.kamar-page-container h1 {
+    text-align: center;
+    margin-bottom: 30px;
+    color: var(--secondary-color);
+    font-size: 2em;
+}
+
+.kamar-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 25px;
+    justify-content: center;
+}
+
+.kamar-item {
+    background-color: #ffffff;
+    border: 1px solid #e0e0e0;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    padding: 25px;
+    width: 100%;
+    max-width: 350px;
+    text-align: left;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    position: relative;
+}
+
+.kamar-item:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+}
+
+.kamar-item img {
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+    margin-bottom: 15px;
+}
+
+.kamar-item h3 {
+    margin-top: 0;
+    color: var(--primary-color);
+    font-size: 1.5em;
+}
+
+.kamar-item .harga {
+    font-size: 1.4em;
+    font-weight: 600;
+    color: var(--red-alert);
+    margin-bottom: 10px;
+}
+
+.kamar-item.sold-out .harga {
+    color: var(--red-alert);
+    text-decoration: line-through;
+}
+
+.kamar-item .fasilitas li {
+    font-size: 0.95em;
+    margin-bottom: 5px;
+    color: #555;
+}
+
+.fasilitas {
+    list-style-type: none;
+    padding: 0;
+    margin-bottom: 20px;
+}
+
+.fasilitas li::before {
+    content: '✓';
+    color: var(--green-success);
+    font-weight: bold;
+    display: inline-block;
+    width: 1em;
+    margin-left: -1em;
+}
+
+.btn-pesan {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    background-color: var(--green-success);
+    color: white;
+    text-align: center;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: bold;
+    transition: background-color 0.3s, transform 0.2s;
+}
+
+.btn-pesan:hover {
+    background-color: #27ae60;
+    transform: translateY(-2px);
+}
+
+.sold-out-btn {
+    background-color: var(--red-alert);
+    cursor: not-allowed;
+    opacity: 0.8;
+    pointer-events: none;
+}
+
+.kamar-item.sold-out {
+    opacity: 0.6;
+    transition: none;
+}
+
+.kamar-item.sold-out:hover {
+    transform: none;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+}
+
+.fasilitas-umum {
+    background-color: #dbe9f1;
+    border: 1px solid #c0d0d8;
+    border-radius: 12px;
+    padding: 25px;
+    margin: 40px auto;
+    max-width: 750px;
+}
+
+.fasilitas-umum h2 {
+    color: #2a5298;
+    text-align: center;
+}
+
+.fasilitas-umum ul {
+    list-style-type: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    justify-content: center;
+}
+
+.fasilitas-umum li {
+    background-color: #f1f7fa;
+    border: 1px solid #d4e0e8;
+    border-radius: 20px;
+    padding: 8px 15px;
+    font-size: 0.9em;
+    color: #444;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+}
+
+/* Gaya Pencarian */
+.filter-container {
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+    margin-bottom: 30px;
+    display: flex;
+    justify-content: center;
+}
+
+.search-form {
+    display: flex;
+    width: 100%;
+    max-width: 600px;
+    gap: 10px; /* Menambahkan jarak antar elemen */
+}
+
+.search-form input[type="text"] {
+    flex-grow: 1;
+    padding: 12px 15px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-sizing: border-box;
+    font-size: 1em;
+    transition: border-color 0.3s;
+}
+
+.search-form input[type="text"]:focus {
+    border-color: var(--primary-color);
+    outline: none;
+}
+
+.search-btn {
+    /* Menggunakan !important untuk memastikan aturan ini tidak ditimpa */
+    padding: 5px 10px !important;
+    font-size: 0.7em !important;
+    
+    /* Mengatur warna latar belakang menjadi hijau sesuai gambar */
+    background-color: var(--green-success) !important;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.3s, transform 0.2s;
+}
+
+.search-btn:hover {
+    background-color: #27ae60;
+    transform: translateY(-2px);
+}
+
+/* Perbaikan Gaya Form Admin (Search) */
+.search-form-admin {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 15px;
+}
+
+.search-form-admin input[type="text"] {
+    flex-grow: 1;
+    padding: 12px 15px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 1em;
+}
+
+.search-btn-admin {
+    /* Gaya tombol yang kuat */
+    flex-shrink: 0;
+    padding: 12px 20px;
+    background-color: var(--primary-color);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.3s, transform 0.2s;
+}
+
+.search-btn-admin:hover {
+    background-color: #2980b9;
+    transform: translateY(-2px);
+}
+
+/* Gaya Tabel Daftar Pengguna yang Lebih Estetik */
+.payment-table-container {
+    overflow-x: auto;
+}
+
+.payment-table-container table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0 10px; /* Menambahkan spasi antar baris */
+    margin-top: 20px;
+}
+
+.payment-table-container thead th {
+    background-color: #f1f4f9; /* Warna latar belakang header yang lebih terang */
+    color: var(--secondary-color);
+    font-weight: 600;
+    border-bottom: 2px solid var(--primary-color);
+    padding: 12px 15px;
+    text-align: left;
+}
+
+.payment-table-container tbody tr {
+    background-color: var(--card-bg-light);
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05); /* Bayangan lembut untuk setiap baris */
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.payment-table-container tbody tr:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+
+.payment-table-container td {
+    padding: 12px 15px;
+    font-size: 0.9em;
+    color: #555;
+    white-space: nowrap; /* Mencegah teks terpotong */
+    border: none;
+}
+
+.action-btn {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 5px;
+    color: white;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: opacity 0.3s, transform 0.2s;
+}
+
+.action-btn:hover {
+    opacity: 0.9;
+    transform: scale(1.05);
+}
+
+/* Gaya Khusus Form Kelola Kamar */
+.form-card input,
+.form-card textarea {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+    box-sizing: border-box;
+}
+
+.btn-submit-form {
+    width: 100%;
+    padding: 12px;
+    background-color: var(--green-success);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.3s, transform 0.2s;
+}
+
+.btn-submit-form:hover {
+    background-color: #27ae60;
+    transform: translateY(-2px);
+}
+
+/* Gaya untuk Halaman Error (accessDenied.html) */
+.access-denied-container {
+    background: linear-gradient(135deg, #f0f4f8, #d9e2ec);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    color: #333;
+}
+
+.access-denied-box {
+    background-color: #fff;
+    padding: 40px;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    width: 100%;
+    max-width: 500px;
+    text-align: center;
+}
+
+.access-denied-box h1 {
+    font-size: 4em;
+    margin: 0;
+    color: var(--red-alert);
+}
+
+.access-denied-box h2 {
+    font-size: 1.8em;
+    margin-top: 10px;
+    color: var(--secondary-color);
+}
+
+.access-denied-box p {
+    font-size: 1.1em;
+    color: #7f8c8d;
+    margin-bottom: 20px;
+}
+
+.access-denied-box a {
+    display: inline-block;
+    padding: 12px 25px;
+    background-color: var(--primary-color);
+    color: white;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: bold;
+    transition: background-color 0.3s;
+}
+
+.access-denied-box a:hover {
+    background-color: #2980b9;
+}
+
+/* Media Queries untuk Responsif */
+@media (max-width: 768px) {
+    .sidebar {
+        position: static;
+        width: 100%;
+        height: auto;
+        transform: translateX(0);
+    }
+    .main-content {
+        margin-left: 0;
+        padding: 10px;
+    }
+    .header-bar {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .header-bar h1 {
+        margin-bottom: 10px;
+    }
+    .card, .summary-card, .profile-form, .login-card, .register-card, .form-container {
+        padding: 15px;
+    }
+    .card {
+        width: 100%;
+    }
+    .summary-cards {
+        flex-direction: column;
+    }
+    .search-form-admin {
+        flex-direction: column;
+    }
+    .search-btn-admin {
+        width: 100%;
+    }
+}
