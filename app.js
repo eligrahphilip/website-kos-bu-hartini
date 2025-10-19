@@ -14,8 +14,9 @@ app.use(express.static(path.join(__dirname)));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '516204007347-0p7857usok5jsgpldfv2rh2id6rqog46.apps.googleusercontent.com';
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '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';
+// AMAN - GUNAKAN ENVIRONMENT VARIABLES
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 
 // Konfigurasi database PostgreSQL untuk Supabase
 const pool = new Pool({
