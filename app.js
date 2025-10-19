@@ -3,33 +3,38 @@ const session = require('express-session');
 const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const path = require('path');
-const mysql = require('mysql2/promise');
+const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const fs = require("fs");
 
 const app = express();
 
 // KONFIGURASI PENTING DAN MIDDLEWARE
-
 app.use(express.static(path.join(__dirname)));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
-const GOOGLE_CLIENT_ID = '516204007347-0p7857usok5jsgpldfv2rh2id6rqog46.apps.googleusercontent.com';
-const GOOGLE_CLIENT_SECRET = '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';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '516204007347-0p7857usok5jsgpldfv2rh2id6rqog46.apps.googleusercontent.com';
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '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';
 
-// Konfigurasi database
-const pool = mysql.createPool({
-    host: "localhost",
-    user: "root",
-    password: "",
-    database: "websiteAWP_DB",
-    waitForConnections: true,
-    connectionLimit: 10
+// Konfigurasi database PostgreSQL untuk Supabase
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+});
+
+// Test koneksi database
+pool.connect((err, client, release) => {
+    if (err) {
+        console.error('❌ Database connection failed:', err.message);
+    } else {
+        console.log('✅ Supabase PostgreSQL connected successfully');
+        release();
+    }
 });
 
 app.use(session({
-    secret: 'secret-key-aman',
+    secret: process.env.SESSION_SECRET || 'secret-key-aman',
     resave: false,
     saveUninitialized: false,
     cookie: { maxAge: 24 * 60 * 60 * 1000 }
@@ -40,92 +45,100 @@ app.use(passport.session());
 
 // FUNGSI UTAMA UNTUK HTML
 function renderHTML(fileName, data = {}) {
-    let html = fs.readFileSync(path.join(__dirname, fileName), 'utf8');
+    try {
+        let html = fs.readFileSync(path.join(__dirname, fileName), 'utf8');
 
-    // Tangani {{username|slice:0:1|upper}} secara khusus
-    if (data.username) {
-        const initial = data.username.charAt(0).toUpperCase();
-        html = html.replace(/\{\{username\|slice:0:1\|upper\}\}/g, initial);
+        // Tangani {{username|slice:0:1|upper}} secara khusus
+        if (data.username) {
+            const initial = data.username.charAt(0).toUpperCase();
+            html = html.replace(/\{\{username\|slice:0:1\|upper\}\}/g, initial);
+        }
+        
+        // Tangani semua placeholder lain secara generik
+        for (const key in data) {
+            const value = data[key] !== null && data[key] !== undefined ? data[key] : '';
+            const placeholder = new RegExp(`{{${key}}}`, 'g');
+            html = html.replace(placeholder, value);
+        }
+        
+        return html;
+    } catch (error) {
+        console.error(`Error rendering HTML for ${fileName}:`, error);
+        return '<h1>Error Loading Page</h1>';
     }
-    
-    // Tangani semua placeholder lain secara generik
-    for (const key in data) {
-        // Handle undefined or null values by replacing them with an empty string
-        const value = data[key] !== null && data[key] !== undefined ? data[key] : '';
-        const placeholder = new RegExp(`{{${key}}}`, 'g');
-        html = html.replace(placeholder, value);
-    }
-    
-    return html;
 }
 
 // AUTENTIKASI DAN OTORISASI
-
 passport.serializeUser((user, done) => {
-    // Memastikan Passport hanya menyimpan user_id (PK) ke sesi
     done(null, user.user_id);
 });
 
 passport.deserializeUser(async (user_id, done) => {
     try {
-        // Memastikan pengguna diambil berdasarkan user_id (PK)
-        const [rows] = await pool.query('SELECT * FROM users WHERE user_id = ?', [user_id]);
+        const { rows } = await pool.query('SELECT * FROM users WHERE user_id = $1', [user_id]);
         if (rows.length > 0) {
             done(null, rows[0]);
         } else {
             done(null, false);
         }
     } catch (err) {
+        console.error('Deserialize user error:', err);
         done(err, null);
     }
 });
 
+// Google Strategy dengan error handling yang lebih baik
 passport.use(new GoogleStrategy({
     clientID: GOOGLE_CLIENT_ID,
     clientSecret: GOOGLE_CLIENT_SECRET,
-    // Pastikan callbackURL ini sama persis dengan yang di Google Cloud Console
-    callbackURL: "http://localhost:3000/auth/google/callback"
+    callbackURL: process.env.NODE_ENV === 'production' 
+        ? "https://your-app.railway.app/auth/google/callback"
+        : "http://localhost:3000/auth/google/callback"
 },
 async (accessToken, refreshToken, profile, done) => {
     try {
+        console.log('Google profile received:', profile.displayName);
+        
         const googleId = profile.id;
-        const email = profile.emails[0].value;
-        const username = email.split('@')[0];
+        const email = profile.emails?.[0]?.value || '';
+        const username = email.split('@')[0] || `user_${googleId.substring(0, 8)}`;
 
-        // 1. Periksa apakah pengguna sudah ada berdasarkan google_id
-        const [rowsByGoogleId] = await pool.query('SELECT * FROM users WHERE google_id = ?', [googleId]);
+        // 1. Cek apakah user sudah ada dengan google_id
+        const { rows: rowsByGoogleId } = await pool.query('SELECT * FROM users WHERE google_id = $1', [googleId]);
 
         if (rowsByGoogleId.length > 0) {
-            // Pengguna sudah terdaftar dengan Google, perbarui data jika perlu
-            const user = rowsByGoogleId[0];
-            await pool.query('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE google_id = ?', 
-            [profile.name.givenName, profile.name.familyName, email, googleId]);
+            console.log('User found by Google ID');
+            return done(null, rowsByGoogleId[0]);
+        }
+
+        // 2. Cek apakah user sudah ada dengan email
+        const { rows: rowsByEmail } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+
+        if (rowsByEmail.length > 0) {
+            console.log('User found by email, updating Google ID');
+            const user = rowsByEmail[0];
+            await pool.query('UPDATE users SET google_id = $1 WHERE user_id = $2', [googleId, user.user_id]);
             return done(null, user);
         }
 
-        // 2. Jika tidak ada google_id, periksa apakah pengguna sudah ada berdasarkan email atau username
-        const [rowsByEmailOrUsername] = await pool.query('SELECT * FROM users WHERE email = ? OR username = ?', [email, username]);
-
-        if (rowsByEmailOrUsername.length > 0) {
-            // Pengguna sudah terdaftar secara manual, tambahkan google_id ke akun yang sudah ada
-            const user = rowsByEmailOrUsername[0];
-            await pool.query('UPDATE users SET google_id = ? WHERE user_id = ?', [googleId, user.user_id]);
-            return done(null, user);
-        }
-
-        // 3. Jika pengguna sama sekali baru, buat entri baru
+        // 3. Buat user baru
+        console.log('Creating new user');
         const newUser = {
             google_id: googleId,
             username: username,
-            first_name: profile.name.givenName,
-            last_name: profile.name.familyName,
+            first_name: profile.name?.givenName || '',
+            last_name: profile.name?.familyName || '',
             email: email,
             phone_number: null,
-            role: 'user' 
+            role: 'user'
         };
-        const [result] = await pool.query('INSERT INTO users (username, password, first_name, last_name, email, dob, phone_number, role, google_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [newUser.username, '', newUser.first_name, newUser.last_name, newUser.email, null, newUser.phone_number, newUser.role, newUser.google_id]);
+
+        const { rows: result } = await pool.query(
+            'INSERT INTO users (username, password, first_name, last_name, email, phone_number, role, google_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING user_id', 
+            [newUser.username, '', newUser.first_name, newUser.last_name, newUser.email, newUser.phone_number, newUser.role, newUser.google_id]
+        );
         
-        const user = { user_id: result.insertId, ...newUser };
+        const user = { user_id: result[0].user_id, ...newUser };
         return done(null, user);
 
     } catch (err) {
@@ -134,18 +147,20 @@ async (accessToken, refreshToken, profile, done) => {
     }
 }));
 
+// ROUTE AUTH GOOGLE
 app.get('/auth/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
 
 app.get('/auth/google/callback', 
-    passport.authenticate('google', { failureRedirect: '/login' }),
+    passport.authenticate('google', { 
+        failureRedirect: '/login',
+        failureMessage: true 
+    }),
     (req, res) => {
         res.redirect('/dashboard');
     }
 );
 
-/**
- * Middleware untuk memastikan pengguna sudah login (user terdaftar atau guest).
- */
+// MIDDLEWARE
 function isAuthenticated(req, res, next) {
     if (req.isAuthenticated() || req.session.isGuest) { 
         return next();
@@ -153,41 +168,28 @@ function isAuthenticated(req, res, next) {
     res.redirect('/login');
 }
 
-/**
- * Middleware untuk memastikan pengguna adalah admin.
- */
 function isAdmin(req, res, next) {
     if (req.isAuthenticated() && req.user.role === 'admin') {
         return next();
     }
-    // Render halaman error 403 menggunakan template HTML dan CSS
     const html = renderHTML('accessDenied.html', {});
     res.status(403).send(html);
 }
 
-// FUNGSI UNTUK DATABASE
-
+// FUNGSI DATABASE
 async function getKamarData(searchQuery = '') {
     try {
         let query = 'SELECT id, tipe_kamar, deskripsi, harga, jumlah_tersedia FROM kamar_tersedia';
         const params = [];
-        let orderByClause = '';
         
         if (searchQuery) {
-            query += ' WHERE tipe_kamar LIKE ? OR deskripsi LIKE ?';
+            query += ' WHERE tipe_kamar ILIKE $1 OR deskripsi ILIKE $2';
             params.push(`%${searchQuery}%`, `%${searchQuery}%`);
-            
-            orderByClause = ` ORDER BY 
-                CASE 
-                    WHEN tipe_kamar LIKE '%${searchQuery}%' THEN 0 
-                    WHEN deskripsi LIKE '%${searchQuery}%' THEN 1 
-                    ELSE 2 
-                END, tipe_kamar ASC`;
         }
         
-        query += orderByClause;
+        query += ' ORDER BY tipe_kamar ASC';
         
-        const [rows] = await pool.query(query, params);
+        const { rows } = await pool.query(query, params);
         
         const semuaKamar = rows.map(kamar => ({
             ...kamar,
@@ -203,7 +205,7 @@ async function getKamarData(searchQuery = '') {
 
 async function getKamarByTipe(tipe_kamar) {
     try {
-        const [rows] = await pool.query('SELECT * FROM kamar_tersedia WHERE tipe_kamar = ?', [tipe_kamar]);
+        const { rows } = await pool.query('SELECT * FROM kamar_tersedia WHERE tipe_kamar = $1', [tipe_kamar]);
         return rows[0];
     } catch (err) {
         console.error("Gagal membaca kamar dari database:", err.message);
@@ -213,7 +215,7 @@ async function getKamarByTipe(tipe_kamar) {
 
 async function getLaporanKeuanganData(userId) {
     try {
-        const [rows] = await pool.query('SELECT tanggal_pembayaran, tipe_kamar FROM laporan_keuangan WHERE user_id = ?', [userId]);
+        const { rows } = await pool.query('SELECT tanggal_pembayaran, tipe_kamar FROM laporan_keuangan WHERE user_id = $1 ORDER BY tanggal_pembayaran DESC', [userId]);
         return rows;
     } catch (err) {
         console.error("Gagal membaca laporan keuangan dari database:", err.message);
@@ -221,17 +223,23 @@ async function getLaporanKeuanganData(userId) {
     }
 }
 
-async function getAllLaporanKeuangan(searchQuery) {
+async function getAllLaporanKeuangan(searchQuery = '') {
     try {
-        let query = 'SELECT l.tanggal_pembayaran, l.tipe_kamar, u.username FROM laporan_keuangan l JOIN users u ON l.user_id = u.user_id';
+        let query = `
+            SELECT l.tanggal_pembayaran, l.tipe_kamar, u.username 
+            FROM laporan_keuangan l 
+            JOIN users u ON l.user_id = u.user_id
+        `;
         const params = [];
 
         if (searchQuery) {
-            query += ' WHERE u.username LIKE ?';
+            query += ' WHERE u.username ILIKE $1';
             params.push(`%${searchQuery}%`);
         }
 
-        const [rows] = await pool.query(query, params);
+        query += ' ORDER BY l.tanggal_pembayaran DESC';
+
+        const { rows } = await pool.query(query, params);
         return rows;
     } catch (err) {
         console.error("Gagal membaca semua laporan keuangan dari database:", err.message);
@@ -241,7 +249,7 @@ async function getAllLaporanKeuangan(searchQuery) {
 
 async function getUsersByRole(role) {
     try {
-        const [rows] = await pool.query('SELECT user_id, username, first_name, last_name, email, phone_number, role FROM users WHERE role = ?', [role]);
+        const { rows } = await pool.query('SELECT user_id, username, first_name, last_name, email, phone_number, role FROM users WHERE role = $1', [role]);
         return rows;
     } catch (err) {
         console.error(`Gagal membaca daftar pengguna dengan role ${role}:`, err.message);
@@ -251,7 +259,7 @@ async function getUsersByRole(role) {
 
 async function getKamarTersedia() {
     try {
-        const [rows] = await pool.query('SELECT id, tipe_kamar, deskripsi, harga, jumlah_tersedia FROM kamar_tersedia ORDER BY tipe_kamar ASC');
+        const { rows } = await pool.query('SELECT id, tipe_kamar, deskripsi, harga, jumlah_tersedia FROM kamar_tersedia ORDER BY tipe_kamar ASC');
         return rows;
     } catch (err) {
         console.error("Gagal membaca kamar dari database:", err.message);
@@ -259,40 +267,12 @@ async function getKamarTersedia() {
     }
 }
 
-async function addKamar(tipe_kamar, harga, deskripsi, jumlah_tersedia) {
-    try {
-        await pool.query('INSERT INTO kamar_tersedia (tipe_kamar, harga, deskripsi, jumlah_tersedia) VALUES (?, ?, ?, ?)', [tipe_kamar, harga, deskripsi, jumlah_tersedia]);
-    } catch (err) {
-        console.error("Gagal menambahkan kamar ke database:", err.message);
-        throw err;
-    }
-}
-
-async function updateKamar(id, jumlah_tersedia) {
-    try {
-        await pool.query('UPDATE kamar_tersedia SET jumlah_tersedia = ? WHERE id = ?', [jumlah_tersedia, id]);
-    } catch (err) {
-        console.error("Gagal memperbarui kamar:", err.message);
-        throw err;
-    }
-}
-
-async function deleteKamar(id) {
-    try {
-        await pool.query('DELETE FROM kamar_tersedia WHERE id = ?', [id]);
-    } catch (err) {
-        console.error("Gagal menghapus kamar:", err.message);
-        throw err;
-    }
-}
-
-// DEFINISI RUTE
-
+// ROUTES
 app.get('/', (req, res) => {
     res.redirect('/login');
 });
 
-app.get('/login', async (req, res) => {
+app.get('/login', (req, res) => {
     const html = renderHTML('login.html', { error: '' });
     res.send(html);
 });
@@ -300,11 +280,13 @@ app.get('/login', async (req, res) => {
 app.post('/login', async (req, res, next) => {
     const { username, password } = req.body;
     try {
-        const [rows] = await pool.query('SELECT * FROM users WHERE username = ?', [username]);
+        const { rows } = await pool.query('SELECT * FROM users WHERE username = $1', [username]);
         const user = rows[0];
 
         if (!user || !user.password || !await bcrypt.compare(password, user.password)) {
-            const html = renderHTML('login.html', { error: `<div class="error-message">Username atau password salah.</div>` });
+            const html = renderHTML('login.html', { 
+                error: '<div class="error-message">Username atau password salah.</div>' 
+            });
             return res.status(400).send(html);
         }
         
@@ -316,27 +298,43 @@ app.post('/login', async (req, res, next) => {
         });
     } catch (err) {
         console.error("Login error:", err);
-        res.status(500).send("Terjadi kesalahan server saat login.");
+        const html = renderHTML('login.html', { 
+            error: '<div class="error-message">Terjadi kesalahan server saat login.</div>' 
+        });
+        res.status(500).send(html);
     }
 });
 
 app.get('/register', (req, res) => {
-    const html = fs.readFileSync(path.join(__dirname, 'register.html'), 'utf8');
+    const html = renderHTML('register.html', {});
     res.send(html);
 });
 
 app.post('/register', async (req, res, next) => {
-    const { username, password, first_name, last_name, email, dob, phone_number, role } = req.body;
+    const { username, password, first_name, last_name, email, dob, phone_number, role = 'user' } = req.body;
+    
     try {
-        const [rows] = await pool.query('SELECT * FROM users WHERE username = ? OR email = ?', [username, email]);
+        // Cek apakah username atau email sudah ada
+        const { rows } = await pool.query('SELECT * FROM users WHERE username = $1 OR email = $2', [username, email]);
         if (rows.length > 0) {
             return res.status(400).send("<h1>Error</h1><p>Username atau email sudah terdaftar. Silakan pilih yang lain.</p>");
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
-        const [result] = await pool.query('INSERT INTO users (username, password, first_name, last_name, email, dob, phone_number, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [username, hashedPassword, first_name, last_name, email, dob, phone_number, role]);
+        const { rows: result } = await pool.query(
+            'INSERT INTO users (username, password, first_name, last_name, email, dob, phone_number, role) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING user_id', 
+            [username, hashedPassword, first_name, last_name, email, dob, phone_number, role]
+        );
         
-        const newUser = { user_id: result.insertId, username, first_name, last_name, email, phone_number, role };
+        const newUser = { 
+            user_id: result[0].user_id, 
+            username, 
+            first_name, 
+            last_name, 
+            email, 
+            phone_number, 
+            role 
+        };
         
         req.login(newUser, (err) => {
             if (err) { return next(err); }
@@ -345,11 +343,11 @@ app.post('/register', async (req, res, next) => {
         
     } catch (err) {
         console.error("Registrasi error:", err);
-        res.status(500).send("Terjadi kesalahan server saat registrasi.");
+        res.status(500).send("<h1>Error</h1><p>Terjadi kesalahan server saat registrasi.</p>");
     }
 });
 
-app.get('/guest', (req, res, next) => {
+app.get('/guest', (req, res) => {
     req.session.isGuest = true;
     req.session.guestUser = {
         user_id: 'guest',
@@ -455,7 +453,7 @@ app.get('/kamarTersedia', isAuthenticated, async (req, res) => {
             tersedia.forEach(kamar => {
                 let buttonHtml;
                 if (user.role === 'guest') {
-                     buttonHtml = `<a href="/login" class="btn-pesan">Login untuk Memesan</a>`;
+                    buttonHtml = `<a href="/login" class="btn-pesan">Login untuk Memesan</a>`;
                 } else {
                     buttonHtml = `<a href="/Form?tipe=${encodeURIComponent(kamar.tipe_kamar)}&harga=${kamar.harga}" class="btn-pesan">Pesan Sekarang</a>`;
                 }
@@ -485,7 +483,6 @@ app.get('/kamarTersedia', isAuthenticated, async (req, res) => {
     }
 });
 
-
 app.get('/laporanKeuangan', isAuthenticated, async (req, res) => {
     if (req.session.isGuest) {
         return res.redirect('/login');
@@ -497,11 +494,19 @@ app.get('/laporanKeuangan', isAuthenticated, async (req, res) => {
         if (laporan && laporan.length > 0) {
             laporan.forEach(row => {
                 const tanggalObj = new Date(row.tanggal_pembayaran);
-                const optionsDate = { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'long', year: 'numeric' };
-                const optionsTime = { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
-                
-                const formattedDate = tanggalObj.toLocaleDateString('id-ID', optionsDate);
-                const formattedTime = tanggalObj.toLocaleTimeString('id-ID', optionsTime);
+                const formattedDate = tanggalObj.toLocaleDateString('id-ID', { 
+                    timeZone: 'Asia/Jakarta', 
+                    day: '2-digit', 
+                    month: 'long', 
+                    year: 'numeric' 
+                });
+                const formattedTime = tanggalObj.toLocaleTimeString('id-ID', { 
+                    timeZone: 'Asia/Jakarta', 
+                    hour: '2-digit', 
+                    minute: '2-digit', 
+                    second: '2-digit', 
+                    hour12: false 
+                });
                 
                 rowsHtml += `
                     <tr>
@@ -527,17 +532,25 @@ app.get('/laporanKeuangan', isAuthenticated, async (req, res) => {
 
 app.get('/laporanKeuanganAdmin', isAdmin, async (req, res) => {
     try {
-        const searchQuery = req.query.search;
+        const searchQuery = req.query.search || '';
         const laporan = await getAllLaporanKeuangan(searchQuery);
         let rowsHtml = '';
         if (laporan && laporan.length > 0) {
             laporan.forEach(row => {
                 const tanggalObj = new Date(row.tanggal_pembayaran);
-                const optionsDate = { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'long', year: 'numeric' };
-                const optionsTime = { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
-                
-                const formattedDate = tanggalObj.toLocaleDateString('id-ID', optionsDate);
-                const formattedTime = tanggalObj.toLocaleTimeString('id-ID', optionsTime);
+                const formattedDate = tanggalObj.toLocaleDateString('id-ID', { 
+                    timeZone: 'Asia/Jakarta', 
+                    day: '2-digit', 
+                    month: 'long', 
+                    year: 'numeric' 
+                });
+                const formattedTime = tanggalObj.toLocaleTimeString('id-ID', { 
+                    timeZone: 'Asia/Jakarta', 
+                    hour: '2-digit', 
+                    minute: '2-digit', 
+                    second: '2-digit', 
+                    hour12: false 
+                });
                 
                 rowsHtml += `
                     <tr>
@@ -554,7 +567,7 @@ app.get('/laporanKeuanganAdmin', isAdmin, async (req, res) => {
         const html = renderHTML("laporanKeuanganAdmin.html", {
             username: req.user.username,
             rows: rowsHtml,
-            searchQuery: searchQuery || ''
+            searchQuery: searchQuery
         });
         res.send(html);
     } catch (err) {
@@ -563,10 +576,11 @@ app.get('/laporanKeuanganAdmin', isAdmin, async (req, res) => {
     }
 });
 
+// RUTE MANAJEMEN USER
 app.post('/daftarUser/delete', isAdmin, async (req, res) => {
     const { username } = req.body;
     try {
-        await pool.query('DELETE FROM users WHERE username = ?', [username]);
+        await pool.query('DELETE FROM users WHERE username = $1', [username]);
         res.redirect('/daftarUser');
     } catch (err) {
         console.error("Gagal menghapus pengguna:", err);
@@ -580,7 +594,7 @@ app.post('/daftarUser/updateRole', isAdmin, async (req, res) => {
         if (newRole !== 'admin' && newRole !== 'user') {
             return res.status(400).send("Peran tidak valid.");
         }
-        await pool.query('UPDATE users SET role = ? WHERE username = ?', [newRole, username]);
+        await pool.query('UPDATE users SET role = $1 WHERE username = $2', [newRole, username]);
         res.redirect('/daftarUser');
     } catch (err) {
         console.error("Gagal mengubah peran pengguna:", err);
@@ -588,7 +602,6 @@ app.post('/daftarUser/updateRole', isAdmin, async (req, res) => {
     }
 });
 
-// Rute Daftar Pengguna (Menampilkan 2 Tabel)
 app.get('/daftarUser', isAdmin, async (req, res) => {
     try {
         const adminUsers = await getUsersByRole('admin');
@@ -660,8 +673,7 @@ app.get('/daftarUser', isAdmin, async (req, res) => {
     }
 });
 
-
-// Rute Profil untuk PENGGUNA BIASA
+// RUTE PROFILE
 app.get('/profile', isAuthenticated, (req, res) => {
     if (req.session.isGuest) {
         return res.redirect('/login');
@@ -670,10 +682,11 @@ app.get('/profile', isAuthenticated, (req, res) => {
     if (req.user.role === 'admin') {
         return res.redirect('/profileAdmin');
     }
+    
     const data = {
         username: req.user.username,
-        firstName: req.user.first_name,
-        lastName: req.user.last_name,
+        firstName: req.user.first_name || '',
+        lastName: req.user.last_name || '',
         email: req.user.email || 'belum_ada@gmail.com',
         phoneNumber: req.user.phone_number || '',
         role: req.user.role,
@@ -682,12 +695,11 @@ app.get('/profile', isAuthenticated, (req, res) => {
     res.send(html);
 });
 
-// Rute Profil untuk ADMIN
 app.get('/profileAdmin', isAdmin, (req, res) => {
     const data = {
         username: req.user.username,
-        firstName: req.user.first_name,
-        lastName: req.user.last_name,
+        firstName: req.user.first_name || '',
+        lastName: req.user.last_name || '',
         email: req.user.email || 'belum_ada@gmail.com',
         phoneNumber: req.user.phone_number || '',
         role: req.user.role,
@@ -696,20 +708,22 @@ app.get('/profileAdmin', isAdmin, (req, res) => {
     res.send(html);
 });
 
-// Rute POST untuk update profil (digunakan oleh kedua role)
 app.post('/profile/update', isAuthenticated, async (req, res) => {
     if (req.session.isGuest) {
         return res.redirect('/login');
     }
+    
     const { first_name, last_name, email, phone_number } = req.body;
     try {
-        await pool.query('UPDATE users SET first_name = ?, last_name = ?, email = ?, phone_number = ? WHERE user_id = ?',
-            [first_name, last_name, email, phone_number, req.user.user_id]);
+        await pool.query(
+            'UPDATE users SET first_name = $1, last_name = $2, email = $3, phone_number = $4 WHERE user_id = $5',
+            [first_name, last_name, email, phone_number, req.user.user_id]
+        );
         
         if (req.user.role === 'admin') {
-             res.redirect('/profileAdmin');
+            res.redirect('/profileAdmin');
         } else {
-             res.redirect('/profile');
+            res.redirect('/profile');
         }
     } catch (err) {
         console.error("Gagal memperbarui profil:", err);
@@ -717,6 +731,7 @@ app.post('/profile/update', isAuthenticated, async (req, res) => {
     }
 });
 
+// RUTE KELOLA KAMAR
 app.get('/kelolaKamar', isAdmin, async (req, res) => {
     try {
         const kamarList = await getKamarTersedia();
@@ -747,7 +762,7 @@ app.get('/kelolaKamar', isAdmin, async (req, res) => {
                 `;
             });
         } else {
-            kamarHtml = '<p style="text-align: center;">Tidak ada tipe kamar yang terdaftar. Silakan tambahkan tipe kamar baru di atas.</p>';
+            kamarHtml = '<p style="text-align: center;">Tidak ada tipe kamar yang terdaftar. Silakan tambahkan tipe kamar baru.</p>';
         }
 
         const html = renderHTML("kelolaKamar.html", {
@@ -764,7 +779,10 @@ app.get('/kelolaKamar', isAdmin, async (req, res) => {
 app.post('/kelolaKamar/add', isAdmin, async (req, res) => {
     const { tipe_kamar, harga_kamar, deskripsi_kamar, jumlah_tersedia } = req.body;
     try {
-        await pool.query('INSERT INTO kamar_tersedia (tipe_kamar, harga, deskripsi, jumlah_tersedia) VALUES (?, ?, ?, ?)', [tipe_kamar, harga_kamar, deskripsi_kamar, jumlah_tersedia]);
+        await pool.query(
+            'INSERT INTO kamar_tersedia (tipe_kamar, harga, deskripsi, jumlah_tersedia) VALUES ($1, $2, $3, $4)', 
+            [tipe_kamar, harga_kamar, deskripsi_kamar, jumlah_tersedia]
+        );
         res.redirect('/kelolaKamar');
     } catch (err) {
         console.error("Gagal menambahkan kamar ke database:", err.message);
@@ -775,9 +793,10 @@ app.post('/kelolaKamar/add', isAdmin, async (req, res) => {
 app.post('/kelolaKamar/update', isAdmin, async (req, res) => {
     const { id, jumlah_tersedia } = req.body;
     try {
-        await pool.query('UPDATE kamar_tersedia SET jumlah_tersedia = ? WHERE id = ?', [jumlah_tersedia, id]);
+        await pool.query('UPDATE kamar_tersedia SET jumlah_tersedia = $1 WHERE id = $2', [jumlah_tersedia, id]);
         res.redirect('/kelolaKamar');
     } catch (err) {
+        console.error("Gagal update kamar:", err);
         res.status(500).send("<h1>Error</h1><p>Gagal memperbarui jumlah kamar.</p>");
     }
 });
@@ -785,14 +804,15 @@ app.post('/kelolaKamar/update', isAdmin, async (req, res) => {
 app.post('/kelolaKamar/delete', isAdmin, async (req, res) => {
     const { id } = req.body;
     try {
-        await deleteKamar(id);
+        await pool.query('DELETE FROM kamar_tersedia WHERE id = $1', [id]);
         res.redirect('/kelolaKamar');
     } catch (err) {
+        console.error("Gagal hapus kamar:", err);
         res.status(500).send("<h1>Error</h1><p>Gagal menghapus kamar.</p>");
     }
 });
 
-// Rute untuk menampilkan formulir pemesanan kamar
+// RUTE FORM PEMESANAN
 app.get('/Form', isAuthenticated, async (req, res) => {
     if (req.session.isGuest) {
         return res.redirect('/login');
@@ -831,13 +851,16 @@ app.post('/submitForm', isAuthenticated, async (req, res) => {
             return res.status(400).send("<h1>Error</h1><p>Kamar yang Anda pilih tidak lagi tersedia.</p>");
         }
 
+        // Update jumlah kamar tersedia
         const newJumlah = kamar.jumlah_tersedia - 1;
-        await pool.query('UPDATE kamar_tersedia SET jumlah_tersedia = ? WHERE tipe_kamar = ?', [newJumlah, tipe_kamar]);
+        await pool.query('UPDATE kamar_tersedia SET jumlah_tersedia = $1 WHERE tipe_kamar = $2', [newJumlah, tipe_kamar]);
 
-        // Simpan waktu transaksi yang tepat
+        // Simpan ke laporan keuangan
         const now = new Date();
-        await pool.query('INSERT INTO laporan_keuangan (user_id, tipe_kamar, tanggal_pembayaran) VALUES (?, ?, ?)',
-            [userId, tipe_kamar, now]);
+        await pool.query(
+            'INSERT INTO laporan_keuangan (user_id, tipe_kamar, tanggal_pembayaran) VALUES ($1, $2, $3)',
+            [userId, tipe_kamar, now]
+        );
 
         res.redirect('/laporanKeuangan');
 
@@ -847,6 +870,7 @@ app.post('/submitForm', isAuthenticated, async (req, res) => {
     }
 });
 
+// LOGOUT
 app.get('/logout', (req, res, next) => {
     req.logout((err) => {
         if (err) { return next(err); }
@@ -855,7 +879,10 @@ app.get('/logout', (req, res, next) => {
     });
 });
 
-const PORT = 3000;
+// START SERVER
+const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-    console.log(`Server berjalan di http://localhost:${PORT}`);
+    console.log(`✅ Server berjalan di port ${PORT}`);
+    console.log(`📊 Database: Supabase PostgreSQL`);
+    console.log(`🔐 Google OAuth configured`);
 });
