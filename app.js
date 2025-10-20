@@ -20,14 +20,14 @@ const GOOGLE_CLIENT_SECRET = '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';
 
 // Konfigurasi database - MODIFIED FOR RAILWAY
 const pool = mysql.createPool({
-    host: process.env.MYSQLHOST || "localhost",
-    user: process.env.MYSQLUSER || "root",
-    password: process.env.MYSQLPASSWORD || "",
-    database: process.env.MYSQLDATABASE || "websiteawp_db",
-    port: process.env.MYSQLPORT || 3306,
+    host: "mysql-rsb_.railway.internal",
+    user: "root", 
+    password: "oEdaUSJHldKsYWbXoxWNwQdtQoVovmzl",
+    database: "railway",
+    port: 3306,
     waitForConnections: true,
     connectionLimit: 10,
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+    ssl: { rejectUnauthorized: false }
 });
 
 // Session configuration - MODIFIED FOR RAILWAY
