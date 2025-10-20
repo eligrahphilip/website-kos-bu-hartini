@@ -32,13 +32,14 @@ const pool = mysql.createPool({
 
 // Session configuration - MODIFIED FOR RAILWAY
 app.use(session({
-    secret: process.env.SESSION_SECRET || 'secret-key-aman',
+    secret: process.env.SESSION_SECRET || 'rahasia_super_aman_untuk_production',
     resave: false,
     saveUninitialized: false,
     cookie: { 
         maxAge: 24 * 60 * 60 * 1000,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax'
+        secure: true, // ✅ true untuk production
+        sameSite: 'lax',
+        httpOnly: true
     }
 }));
 
